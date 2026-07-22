@@ -1,0 +1,32 @@
+# C++ / Qt build output
+build/
+build-*/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.exe
+*.dll
+
+# Qt Creator specific user settings
+*.user
+*.user.*
+*.autosave
+.qmake.stash
+
+# CMake outputs
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# Visual Studio / IDE temporary files
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
