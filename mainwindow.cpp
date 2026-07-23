@@ -1,307 +1,485 @@
 #include "mainwindow.h"
-#include "./ui_mainwindow.h"
-#include <QLineEdit>
-#include <QPushButton>
-#include <QLabel>
-#include <QGroupBox>
 #include <QVBoxLayout>
-#include <QSqlQuery>
-#include <QSqlError>
+#include <QHBoxLayout>
+#include <QGridLayout>
+#include <QGroupBox>
 #include <QMessageBox>
+#include <QApplication>
+#include <QHeaderView>
+#include <QDialog>
+#include <QFormLayout>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QSpinBox>
+#include <QDialogButtonBox>
 
-MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent)
-    , ui(new Ui::MainWindow)
-{
-    ui->setupUi(this);
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), currentAccount(nullptr) {
+    setupUI();
+    applyStylesheet();
 
-    // 1. Kura burundu "Fermer"
-    for (QWidget *widget : this->findChildren<QWidget*>()) {
-        if (widget->objectName().toLower().contains("fermer") ||
-            widget->property("text").toString().toLower().contains("fermer")) {
-            widget->hide();
-            widget->deleteLater();
-        }
+    // Accounts z'akarorero muri Database
+    database.append(BankAccount("Edmond NYISHUYIMANA", 10029384, "Savings", 1250.00));
+    database.append(BankAccount("Jean Claude", 10029385, "Current", 850.50));
+    database.append(BankAccount("Marie Rose", 10029386, "Savings", 3400.00));
+
+    refreshTable(database);
+    if (!database.isEmpty()) {
+        currentAccount = &database[0];
+        updateDashboard(*currentAccount);
     }
 
-    // 2. Remera uburyo bwo kwandika muri Account Details
-    detailsDisplay = new QTextEdit(this);
-    detailsDisplay->setReadOnly(true); // Kugira ngo umuntu atayisiba n'intoki
+    statusBar()->showMessage("Ready. System loaded with demo accounts.");
+}
 
-    // Shakisha QGroupBox yitwa "Account Details" uyishyiremo QTextEdit nshya
-    QGroupBox *detailsGroup = nullptr;
-    for (QGroupBox *box : ui->centralwidget->findChildren<QGroupBox*>()) {
-        if (box->title().toLower().contains("detail")) {
-            detailsGroup = box;
-            break;
-        }
-    }
+MainWindow::~MainWindow() {}
 
-    if (detailsGroup) {
-        if (!detailsGroup->layout()) {
-            QVBoxLayout *layout = new QVBoxLayout(detailsGroup);
-            detailsGroup->setLayout(layout);
-        }
-        detailsGroup->layout()->addWidget(detailsDisplay);
-    } else {
-        // NibaGroup Box itabonetse, iyishyire kuri centralwidget
-        detailsDisplay->setGeometry(450, 150, 300, 200);
-        detailsDisplay->setParent(ui->centralwidget);
-        detailsDisplay->show();
-    }
+void MainWindow::setupUI() {
+    QWidget *centralWidget = new QWidget(this);
+    QVBoxLayout *mainLayout = new QVBoxLayout(centralWidget);
 
-    // 3. Connecter amabouton yose
-    for (QPushButton *btn : ui->centralwidget->findChildren<QPushButton*>()) {
-        QString text = btn->text().toLower().trimmed();
+    // 1. ACCOUNT ACTIONS & SEARCH
+    QGroupBox *boxSearch = new QGroupBox("ACCOUNT ACTIONS & SEARCH", this);
+    QHBoxLayout *layoutSearch = new QHBoxLayout(boxSearch);
 
-        if (text == "create") {
-            connect(btn, &QPushButton::clicked, this, &MainWindow::onCreateAccount);
-        } else if (text == "search") {
-            connect(btn, &QPushButton::clicked, this, &MainWindow::onSearchAccount);
-        } else if (text == "deposit") {
-            connect(btn, &QPushButton::clicked, this, &MainWindow::onDeposit);
-        } else if (text.contains("draw")) {
-            connect(btn, &QPushButton::clicked, this, &MainWindow::onWithdraw);
-        } else if (text == "balance") {
-            connect(btn, &QPushButton::clicked, this, &MainWindow::onCheckBalance);
-        } else if (text == "display") {
-            connect(btn, &QPushButton::clicked, this, &MainWindow::onDisplayDetails);
-        } else if (text == "reset") {
-            connect(btn, &QPushButton::clicked, this, &MainWindow::onReset);
-        } else if (text == "exit") {
-            connect(btn, &QPushButton::clicked, this, &MainWindow::onExit);
-        }
+    QLabel *lblSearch = new QLabel("Search (Name or Acc No):", this);
+    searchInput = new QLineEdit(this);
+    searchInput->setPlaceholderText("Enter name or account number...");
+
+    QPushButton *btnSearch = new QPushButton("Search", this);
+    QPushButton *btnCreate = new QPushButton("+ Create New Account", this);
+
+    btnSearch->setObjectName("searchButton");
+    btnCreate->setObjectName("createButton");
+
+    layoutSearch->addWidget(lblSearch);
+    layoutSearch->addWidget(searchInput);
+    layoutSearch->addWidget(btnSearch);
+    layoutSearch->addWidget(btnCreate);
+
+    // 2. ACCOUNT SUMMARY
+    QGroupBox *boxSummary = new QGroupBox("ACCOUNT SUMMARY", this);
+    QGridLayout *layoutSummary = new QGridLayout(boxSummary);
+
+    lblHolderVal = new QLabel("-", this);
+    lblAccNumVal = new QLabel("-", this);
+    lblTypeVal = new QLabel("-", this);
+    lblBalanceVal = new QLabel("-", this);
+
+    lblHolderVal->setStyleSheet("font-weight: bold; font-size: 14px; color: #0F172A;");
+    lblAccNumVal->setStyleSheet("font-weight: bold; font-size: 14px; color: #0F172A;");
+    lblTypeVal->setStyleSheet("font-weight: bold; font-size: 14px; color: #0F172A;");
+    lblBalanceVal->setStyleSheet("font-weight: bold; font-size: 14px; color: #10B981;");
+
+    layoutSummary->addWidget(new QLabel("Depositor Name:", this), 0, 0);
+    layoutSummary->addWidget(lblHolderVal, 0, 1);
+    layoutSummary->addWidget(new QLabel("Account No:", this), 0, 2);
+    layoutSummary->addWidget(lblAccNumVal, 0, 3);
+
+    layoutSummary->addWidget(new QLabel("Account Type:", this), 1, 0);
+    layoutSummary->addWidget(lblTypeVal, 1, 1);
+    layoutSummary->addWidget(new QLabel("Balance:", this), 1, 2);
+    layoutSummary->addWidget(lblBalanceVal, 1, 3);
+
+    // 3. TRANSACTIONS
+    QGroupBox *boxTrans = new QGroupBox("TRANSACTIONS", this);
+    QVBoxLayout *layoutTrans = new QVBoxLayout(boxTrans);
+
+    QHBoxLayout *amountLayout = new QHBoxLayout();
+    amountLayout->addWidget(new QLabel("Enter Amount ($):", this));
+    amountInput = new QLineEdit(this);
+    amountInput->setPlaceholderText("250.00");
+    amountLayout->addWidget(amountInput);
+
+    QHBoxLayout *btnTransLayout = new QHBoxLayout();
+    QPushButton *btnDeposit = new QPushButton("Deposit", this);
+    QPushButton *btnWithdraw = new QPushButton("Withdraw", this);
+    QPushButton *btnCheck = new QPushButton("Check Balance", this);
+    QPushButton *btnDisplay = new QPushButton("Display All Details", this);
+
+    btnDeposit->setObjectName("depositButton");
+    btnWithdraw->setObjectName("withdrawButton");
+    btnCheck->setObjectName("checkButton");
+    btnDisplay->setObjectName("displayButton");
+
+    btnTransLayout->addWidget(btnDeposit);
+    btnTransLayout->addWidget(btnWithdraw);
+    btnTransLayout->addWidget(btnCheck);
+    btnTransLayout->addWidget(btnDisplay);
+
+    layoutTrans->addLayout(amountLayout);
+    layoutTrans->addLayout(btnTransLayout);
+
+    // 4. ACCOUNTS TABLE & SEARCH RESULTS
+    QGroupBox *boxLog = new QGroupBox("ACCOUNTS DATABASE & SEARCH RESULTS (Click a row to select)", this);
+    QVBoxLayout *layoutLog = new QVBoxLayout(boxLog);
+
+    accountsTable = new QTableWidget(this);
+    accountsTable->setColumnCount(4);
+    QStringList headers = {"Account No", "Depositor Name", "Type", "Balance"};
+    accountsTable->setHorizontalHeaderLabels(headers);
+    accountsTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    accountsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    accountsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+
+    layoutLog->addWidget(accountsTable);
+
+    // 5. BOTTOM ACTIONS
+    QHBoxLayout *layoutBottom = new QHBoxLayout();
+    QPushButton *btnReset = new QPushButton("Reset Fields", this);
+    QPushButton *btnExit = new QPushButton("Exit System", this);
+
+    btnReset->setObjectName("resetButton");
+    btnExit->setObjectName("exitButton");
+
+    layoutBottom->addWidget(btnReset);
+    layoutBottom->addWidget(btnExit);
+
+    // Assembly Layout
+    mainLayout->addWidget(boxSearch);
+    mainLayout->addWidget(boxSummary);
+    mainLayout->addWidget(boxTrans);
+    mainLayout->addWidget(boxLog);
+    mainLayout->addLayout(layoutBottom);
+
+    setCentralWidget(centralWidget);
+    setWindowTitle("BANK ACCOUNT MANAGEMENT SYSTEM");
+    resize(880, 650);
+
+    // CONNECTIONS
+    connect(btnCreate, &QPushButton::clicked, this, &MainWindow::onCreateAccount);
+    connect(btnSearch, &QPushButton::clicked, this, &MainWindow::onSearchAccount);
+    connect(btnDeposit, &QPushButton::clicked, this, &MainWindow::onDeposit);
+    connect(btnWithdraw, &QPushButton::clicked, this, &MainWindow::onWithdraw);
+    connect(btnCheck, &QPushButton::clicked, this, &MainWindow::onCheckBalance);
+    connect(btnDisplay, &QPushButton::clicked, this, &MainWindow::onDisplayDetails);
+    connect(btnReset, &QPushButton::clicked, this, &MainWindow::onReset);
+    connect(btnExit, &QPushButton::clicked, this, &MainWindow::onExit);
+
+    // Auto-search (Filter live)
+    connect(searchInput, &QLineEdit::textChanged, this, &MainWindow::onSearchAccount);
+
+    // Selection muri Table
+    connect(accountsTable, &QTableWidget::cellClicked, this, &MainWindow::onTableAccountSelected);
+}
+
+void MainWindow::updateDashboard(const BankAccount &acc) {
+    lblHolderVal->setText(acc.getDepositorName());
+    lblAccNumVal->setText(QString::number(acc.getAccountNumber()));
+    lblTypeVal->setText(acc.getAccountType());
+    lblBalanceVal->setText(acc.getBalanceString());
+}
+
+void MainWindow::refreshTable(const QList<BankAccount> &accountsToDisplay) {
+    accountsTable->setRowCount(0);
+    for (int i = 0; i < accountsToDisplay.size(); ++i) {
+        accountsTable->insertRow(i);
+        accountsTable->setItem(i, 0, new QTableWidgetItem(QString::number(accountsToDisplay[i].getAccountNumber())));
+        accountsTable->setItem(i, 1, new QTableWidgetItem(accountsToDisplay[i].getDepositorName()));
+        accountsTable->setItem(i, 2, new QTableWidgetItem(accountsToDisplay[i].getAccountType()));
+        accountsTable->setItem(i, 3, new QTableWidgetItem(accountsToDisplay[i].getBalanceString()));
     }
 }
 
-MainWindow::~MainWindow()
-{
-    delete ui;
-}
-
-// Helper: Shakisha QLineEdit
-static QLineEdit* getLineEditByPosition(QWidget *parent, int position) {
-    QList<QLineEdit*> list = parent->findChildren<QLineEdit*>();
-    if (position >= 0 && position < list.size()) {
-        return list.at(position);
+BankAccount* MainWindow::findAccount(int accNum) {
+    for (int i = 0; i < database.size(); ++i) {
+        if (database[i].getAccountNumber() == accNum) {
+            return &database[i];
+        }
     }
     return nullptr;
 }
 
-// Funkisiyo yandika amakuru muri Account Details Box
-void MainWindow::showInDetailsBox(const QString &text) {
-    if (detailsDisplay) {
-        detailsDisplay->setPlainText(text);
-    }
-}
-
-// 1. Create Account
+// CREATE ACCOUNT FORM
 void MainWindow::onCreateAccount() {
-    QLineEdit *nameEdit   = getLineEditByPosition(ui->centralwidget, 0);
-    QLineEdit *accNumEdit = getLineEditByPosition(ui->centralwidget, 1);
-    QLineEdit *amountEdit = getLineEditByPosition(ui->centralwidget, 2);
+    QDialog dialog(this);
+    dialog.setWindowTitle("Create New Account");
+    dialog.setMinimumWidth(380);
 
-    QString name = nameEdit ? nameEdit->text().trimmed() : "";
-    QString accNumStr = accNumEdit ? accNumEdit->text().trimmed() : "";
-    QString amountStr = amountEdit ? amountEdit->text().trimmed() : "";
-    QString accType = ui->comboBox ? ui->comboBox->currentText() : "Savings";
+    dialog.setStyleSheet(R"(
+        QDialog {
+            background-color: #1E293B;
+        }
+        QLabel {
+            color: #FFFFFF;
+            font-weight: bold;
+            font-size: 13px;
+        }
+        QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+            background-color: #FFFFFF;
+            color: #0F172A;
+            border: 1.5px solid #CBD5E1;
+            border-radius: 4px;
+            padding: 6px;
+            font-size: 12px;
+        }
+        QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+            border: 2px solid #0EA5E9;
+        }
+        QPushButton {
+            background-color: #10B981;
+            color: #FFFFFF;
+            font-weight: bold;
+            border-radius: 4px;
+            padding: 8px 16px;
+            min-width: 80px;
+        }
+        QPushButton:hover {
+            background-color: #059669;
+        }
+    )");
 
-    if (name.isEmpty()) {
-        showInDetailsBox("ERROR:\nDepositor Name cannot be empty!");
-        return;
-    }
+    QFormLayout formLayout(&dialog);
+    formLayout.setSpacing(12);
 
-    bool okNum = false;
-    int accNum = accNumStr.toInt(&okNum);
-    if (!okNum || accNum <= 0) {
-        showInDetailsBox("ERROR:\nAccount Number must be a valid positive integer!");
-        return;
-    }
+    QLineEdit *txtName = new QLineEdit(&dialog);
+    txtName->setPlaceholderText("Enter depositor full name...");
 
-    bool okBal = false;
-    double initialBal = amountStr.toDouble(&okBal);
-    if (!okBal || initialBal < 0) {
-        showInDetailsBox("ERROR:\nInitial Amount must be valid (>= 0)!");
-        return;
-    }
+    QSpinBox *spinAccNum = new QSpinBox(&dialog);
+    spinAccNum->setRange(1, 99999999);
+    spinAccNum->setValue(10029387);
 
-    if (account.createAccount(name, accNum, accType, initialBal)) {
-        QString info = QString("=== ACCOUNT CREATED ===\n\nName: %1\nAccount No: %2\nType: %3\nBalance: $%4")
-        .arg(name).arg(accNum).arg(accType).arg(initialBal, 0, 'f', 2);
-        showInDetailsBox(info);
-    } else {
-        showInDetailsBox("ERROR:\nAccount Number already exists in Database!");
+    QComboBox *comboType = new QComboBox(&dialog);
+    comboType->addItems({"Savings", "Current"});
+
+    QDoubleSpinBox *spinDeposit = new QDoubleSpinBox(&dialog);
+    spinDeposit->setRange(0.0, 1000000.0);
+    spinDeposit->setDecimals(2);
+    spinDeposit->setValue(100.00);
+
+    formLayout.addRow("Depositor Name:", txtName);
+    formLayout.addRow("Account Number:", spinAccNum);
+    formLayout.addRow("Account Type:", comboType);
+    formLayout.addRow("Initial Deposit ($):", spinDeposit);
+
+    QDialogButtonBox buttonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Horizontal, &dialog);
+    formLayout.addRow(&buttonBox);
+
+    connect(&buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(&buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        QString name = txtName->text().trimmed();
+        int accNum = spinAccNum->value();
+        QString type = comboType->currentText();
+        double initDep = spinDeposit->value();
+
+        if (name.isEmpty()) {
+            QMessageBox::warning(this, "Validation Error", "Depositor Name cannot be empty!");
+            return;
+        }
+
+        if (findAccount(accNum) != nullptr) {
+            QMessageBox::warning(this, "Validation Error", QString("Account Number #%1 already exists!").arg(accNum));
+            return;
+        }
+
+        BankAccount newAcc(name, accNum, type, initDep);
+        database.append(newAcc);
+
+        refreshTable(database);
+        currentAccount = &database.last();
+        updateDashboard(*currentAccount);
+
+        statusBar()->showMessage(QString("Account #%1 created successfully!").arg(accNum));
+        QMessageBox::information(this, "Success", "Account created successfully!");
     }
 }
 
-// 2. Search Account
 void MainWindow::onSearchAccount() {
-    QLineEdit *nameEdit   = getLineEditByPosition(ui->centralwidget, 0);
-    QLineEdit *accNumEdit = getLineEditByPosition(ui->centralwidget, 1);
-    QLineEdit *amountEdit = getLineEditByPosition(ui->centralwidget, 2);
-
-    if (!accNumEdit) return;
-
-    bool ok;
-    int accNum = accNumEdit->text().trimmed().toInt(&ok);
-    if (!ok || accNum <= 0) {
-        showInDetailsBox("ERROR:\nPlease enter a valid Account Number!");
+    QString query = searchInput->text().trimmed();
+    if (query.isEmpty()) {
+        refreshTable(database);
         return;
     }
 
-    QString name, type;
-    double bal;
-    if (account.searchAccount(accNum, name, type, bal)) {
-        if (nameEdit) nameEdit->setText(name);
-        if (ui->comboBox) ui->comboBox->setCurrentText(type);
-        if (amountEdit) amountEdit->setText(QString::number(bal));
-
-        QString info = QString("=== ACCOUNT DETAILS ===\n\nDepositor Name: %1\nAccount Number: %2\nAccount Type: %3\nCurrent Balance: $%4")
-                           .arg(name).arg(accNum).arg(type).arg(bal, 0, 'f', 2);
-        showInDetailsBox(info);
-    } else {
-        showInDetailsBox("ERROR:\nAccount Number not found in Database!");
-    }
-}
-
-// 3. Deposit Amount
-void MainWindow::onDeposit() {
-    QLineEdit *accNumEdit = getLineEditByPosition(ui->centralwidget, 1);
-    QLineEdit *amountEdit = getLineEditByPosition(ui->centralwidget, 2);
-
-    if (!accNumEdit || !amountEdit) return;
-
-    bool okNum, okAmt;
-    int accNum = accNumEdit->text().trimmed().toInt(&okNum);
-    double amt = amountEdit->text().trimmed().toDouble(&okAmt);
-
-    if (!okNum || accNum <= 0 || !okAmt || amt <= 0) {
-        showInDetailsBox("ERROR:\nEnter valid Account Number and Deposit Amount!");
-        return;
-    }
-
-    if (account.deposit(accNum, amt)) {
-        double newBal = account.getBalance(accNum);
-        QString info = QString("=== DEPOSIT SUCCESSFUL ===\n\nAccount Number: %1\nAmount Deposited: $%2\nNew Balance: $%3")
-                           .arg(accNum).arg(amt, 0, 'f', 2).arg(newBal, 0, 'f', 2);
-        showInDetailsBox(info);
-    } else {
-        showInDetailsBox("ERROR:\nDeposit Failed! Account Number does not exist.");
-    }
-}
-
-// 4. Withdraw Amount
-void MainWindow::onWithdraw() {
-    QLineEdit *accNumEdit = getLineEditByPosition(ui->centralwidget, 1);
-    QLineEdit *amountEdit = getLineEditByPosition(ui->centralwidget, 2);
-
-    if (!accNumEdit || !amountEdit) return;
-
-    bool okNum, okAmt;
-    int accNum = accNumEdit->text().trimmed().toInt(&okNum);
-    double amt = amountEdit->text().trimmed().toDouble(&okAmt);
-
-    if (!okNum || accNum <= 0 || !okAmt || amt <= 0) {
-        showInDetailsBox("ERROR:\nEnter valid Account Number and Withdrawal Amount!");
-        return;
-    }
-
-    if (account.withdraw(accNum, amt)) {
-        double newBal = account.getBalance(accNum);
-        QString info = QString("=== WITHDRAWAL SUCCESSFUL ===\n\nAccount Number: %1\nAmount Withdrawn: $%2\nNew Balance: $%3")
-                           .arg(accNum).arg(amt, 0, 'f', 2).arg(newBal, 0, 'f', 2);
-        showInDetailsBox(info);
-    } else {
-        showInDetailsBox("ERROR:\nWithdrawal Failed! Insufficient balance or Account Not Found.");
-    }
-}
-
-// 5. Check Balance
-void MainWindow::onCheckBalance() {
-    QLineEdit *accNumEdit = getLineEditByPosition(ui->centralwidget, 1);
-    if (!accNumEdit) return;
-
-    bool ok;
-    int accNum = accNumEdit->text().trimmed().toInt(&ok);
-    if (!ok || accNum <= 0) {
-        showInDetailsBox("ERROR:\nPlease enter a valid Account Number!");
-        return;
-    }
-
-    double bal = account.getBalance(accNum);
-    if (bal >= 0) {
-        QString info = QString("=== BALANCE CHECK ===\n\nAccount Number: %1\nCurrent Balance: $%2")
-        .arg(accNum).arg(bal, 0, 'f', 2);
-        showInDetailsBox(info);
-    } else {
-        showInDetailsBox("ERROR:\nAccount Number not found!");
-    }
-}
-
-// 6. Display Details
-void MainWindow::onDisplayDetails() {
-    QLineEdit *accNumEdit = getLineEditByPosition(ui->centralwidget, 1);
-
-    if (accNumEdit && !accNumEdit->text().trimmed().isEmpty()) {
-        bool ok;
-        int accNum = accNumEdit->text().trimmed().toInt(&ok);
-        if (ok && accNum > 0) {
-            QString name, type;
-            double bal;
-            if (account.searchAccount(accNum, name, type, bal)) {
-                QString info = QString("=== ACCOUNT DETAILS ===\n\nDepositor Name: %1\nAccount Number: %2\nAccount Type: %3\nCurrent Balance: $%4")
-                .arg(name).arg(accNum).arg(type).arg(bal, 0, 'f', 2);
-                showInDetailsBox(info);
-                return;
-            }
+    QList<BankAccount> searchResults;
+    for (const auto &acc : database) {
+        if (acc.getDepositorName().contains(query, Qt::CaseInsensitive) ||
+            QString::number(acc.getAccountNumber()).contains(query)) {
+            searchResults.append(acc);
         }
     }
 
-    QSqlQuery query("SELECT account_number, depositor_name, account_type, balance FROM accounts");
+    refreshTable(searchResults);
 
-    QString report = "=== ALL REGISTERED ACCOUNTS ===\n\n";
-    int count = 0;
-    while (query.next()) {
-        int accNum = query.value(0).toInt();
-        QString name = query.value(1).toString();
-        QString type = query.value(2).toString();
-        double bal = query.value(3).toDouble();
-
-        report += QString("#%1 | %2 | %3 | $%4\n")
-                      .arg(accNum)
-                      .arg(name)
-                      .arg(type)
-                      .arg(bal, 0, 'f', 2);
-        count++;
+    if (!searchResults.isEmpty()) {
+        currentAccount = findAccount(searchResults[0].getAccountNumber());
+        if (currentAccount) updateDashboard(*currentAccount);
+        statusBar()->showMessage(QString("Found %1 matching account(s).").arg(searchResults.size()));
+    } else {
+        statusBar()->showMessage("No matching accounts found.");
     }
-
-    if (count == 0) {
-        report += "No account records found in Database.";
-    }
-
-    showInDetailsBox(report);
 }
 
-// 7. Reset Form
+void MainWindow::onTableAccountSelected(int row, int column) {
+    Q_UNUSED(column);
+    QTableWidgetItem *item = accountsTable->item(row, 0);
+    if (item) {
+        int accNum = item->text().toInt();
+        BankAccount *acc = findAccount(accNum);
+        if (acc) {
+            currentAccount = acc;
+            updateDashboard(*currentAccount);
+            statusBar()->showMessage(QString("Selected Account #%1").arg(accNum));
+        }
+    }
+}
+
+void MainWindow::onDeposit() {
+    if (!currentAccount) {
+        QMessageBox::warning(this, "Error", "No account selected!");
+        return;
+    }
+    bool ok;
+    double amount = amountInput->text().toDouble(&ok);
+    if (ok && currentAccount->deposit(amount)) {
+        updateDashboard(*currentAccount);
+        refreshTable(database);
+        amountInput->clear();
+        statusBar()->showMessage("Deposit successful!");
+        QMessageBox::information(this, "Success", QString("Deposited $%1 successfully!").arg(amount));
+    } else {
+        QMessageBox::warning(this, "Error", "Please enter a valid positive amount.");
+    }
+}
+
+void MainWindow::onWithdraw() {
+    if (!currentAccount) {
+        QMessageBox::warning(this, "Error", "No account selected!");
+        return;
+    }
+    bool ok;
+    double amount = amountInput->text().toDouble(&ok);
+    if (ok && currentAccount->withdraw(amount)) {
+        updateDashboard(*currentAccount);
+        refreshTable(database);
+        amountInput->clear();
+        statusBar()->showMessage("Withdrawal successful!");
+        QMessageBox::information(this, "Success", QString("Withdrew $%1 successfully!").arg(amount));
+    } else {
+        QMessageBox::critical(this, "Error", "Insufficient balance or invalid amount!");
+    }
+}
+
+void MainWindow::onCheckBalance() {
+    if (currentAccount) {
+        QMessageBox msgBox(this);
+        msgBox.setWindowTitle("Balance Information");
+        msgBox.setText(QString("Depositor: %1\nAccount No: %2\nCurrent Balance: %3")
+                           .arg(currentAccount->getDepositorName())
+                           .arg(currentAccount->getAccountNumber())
+                           .arg(currentAccount->getBalanceString()));
+        msgBox.setIcon(QMessageBox::Information);
+        msgBox.setStyleSheet(R"(
+            QMessageBox { background-color: #1E293B; }
+            QLabel { color: #FFFFFF; font-size: 13px; font-weight: bold; }
+            QPushButton { background-color: #0EA5E9; color: #FFFFFF; font-weight: bold; border-radius: 4px; padding: 6px 16px; }
+        )");
+        msgBox.exec();
+    } else {
+        QMessageBox::warning(this, "Error", "No account selected!");
+    }
+}
+
+void MainWindow::onDisplayDetails() {
+    if (currentAccount) {
+        QMessageBox msgBox(this);
+        msgBox.setWindowTitle("Full Account Details");
+        msgBox.setText(currentAccount->getAccountDetails());
+        msgBox.setIcon(QMessageBox::Information);
+        msgBox.setStyleSheet(R"(
+            QMessageBox {
+                background-color: #1E293B;
+            }
+            QLabel {
+                color: #FFFFFF;
+                font-size: 13px;
+                font-weight: bold;
+                font-family: 'Consolas', 'Courier New', monospace;
+            }
+            QPushButton {
+                background-color: #0EA5E9;
+                color: #FFFFFF;
+                font-weight: bold;
+                border-radius: 4px;
+                padding: 6px 16px;
+            }
+        )");
+        msgBox.exec();
+    } else {
+        QMessageBox::warning(this, "Error", "No account selected!");
+    }
+}
+
 void MainWindow::onReset() {
-    QLineEdit *nameEdit   = getLineEditByPosition(ui->centralwidget, 0);
-    QLineEdit *accNumEdit = getLineEditByPosition(ui->centralwidget, 1);
-    QLineEdit *amountEdit = getLineEditByPosition(ui->centralwidget, 2);
-
-    if (nameEdit) nameEdit->clear();
-    if (accNumEdit) accNumEdit->clear();
-    if (amountEdit) amountEdit->clear();
-
-    showInDetailsBox("");
+    searchInput->clear();
+    amountInput->clear();
+    refreshTable(database);
+    statusBar()->showMessage("All input fields reset.");
 }
 
-// 8. Exit Application
 void MainWindow::onExit() {
-    QMessageBox::StandardButton reply = QMessageBox::question(
-        this, "Exit", "Are you sure you want to exit the system?",
-        QMessageBox::Yes | QMessageBox::No
-        );
-    if (reply == QMessageBox::Yes) {
-        close();
+    if (QMessageBox::question(this, "Exit System", "Are you sure you want to exit?",
+                              QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes) {
+        QApplication::quit();
     }
+}
+
+void MainWindow::applyStylesheet() {
+    QString qss = R"(
+        QMainWindow { background-color: #F8FAFC; }
+
+        QMessageBox {
+            background-color: #1E293B;
+        }
+        QMessageBox QLabel {
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: bold;
+            font-family: 'Consolas', 'Courier New', monospace;
+        }
+
+        QGroupBox {
+            font-weight: bold; font-size: 11px; color: #1E293B;
+            border: 1px solid #CBD5E1; border-radius: 6px;
+            margin-top: 10px; padding-top: 12px; background-color: #FFFFFF;
+        }
+
+        QLabel { color: #334155; font-weight: 600; font-size: 12px; }
+
+        QLineEdit {
+            background-color: #FFFFFF; color: #0F172A;
+            border: 1.5px solid #94A3B8; border-radius: 4px;
+            padding: 6px 10px; font-size: 13px;
+        }
+
+        QLineEdit:focus { border: 2px solid #0EA5E9; background-color: #F0F9FF; }
+
+        QPushButton {
+            font-weight: bold; font-size: 12px; padding: 8px 14px;
+            border-radius: 5px; color: #FFFFFF; border: none; background-color: #0EA5E9;
+        }
+
+        QPushButton#searchButton, QPushButton#checkButton, QPushButton#displayButton { background-color: #0EA5E9; }
+        QPushButton#createButton, QPushButton#depositButton { background-color: #10B981; }
+        QPushButton#withdrawButton { background-color: #F59E0B; }
+        QPushButton#resetButton { background-color: #64748B; }
+        QPushButton#exitButton { background-color: #EF4444; }
+
+        QPushButton:hover { opacity: 0.85; }
+
+        QTableWidget {
+            background-color: #FFFFFF; color: #0F172A;
+            gridline-color: #E2E8F0; selection-background-color: #0EA5E9; selection-color: white;
+            font-size: 12px; border: 1px solid #CBD5E1; border-radius: 4px;
+        }
+
+        QHeaderView::section {
+            background-color: #1E293B; color: white;
+            font-weight: bold; padding: 5px; border: none;
+        }
+
+        QStatusBar { background-color: #E2E8F0; color: #0F172A; font-weight: bold; }
+    )";
+    this->setStyleSheet(qss);
 }

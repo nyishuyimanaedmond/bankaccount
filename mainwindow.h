@@ -2,22 +2,20 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
-#include <QTextEdit>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QLabel>
+#include <QStatusBar>
+#include <QList>
 #include "bankaccount.h"
 
-QT_BEGIN_NAMESPACE
-namespace Ui { class MainWindow; }
-QT_END_NAMESPACE
-
-class MainWindow : public QMainWindow
-{
+class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
-
-    void showInDetailsBox(const QString &text);
 
 private slots:
     void onCreateAccount();
@@ -28,11 +26,27 @@ private slots:
     void onDisplayDetails();
     void onReset();
     void onExit();
+    void onTableAccountSelected(int row, int column);
 
 private:
-    Ui::MainWindow *ui;
-    BankAccount account;
-    QTextEdit *detailsDisplay; // Display nshya izajya yakira amakuru
+    void setupUI();
+    void applyStylesheet();
+    BankAccount* findAccount(int accNum);
+    void updateDashboard(const BankAccount &acc);
+    void refreshTable(const QList<BankAccount> &accountsToDisplay);
+
+    QList<BankAccount> database;
+    BankAccount *currentAccount;
+
+    QLineEdit *searchInput;
+    QLineEdit *amountInput;
+
+    QLabel *lblHolderVal;
+    QLabel *lblAccNumVal;
+    QLabel *lblTypeVal;
+    QLabel *lblBalanceVal;
+
+    QTableWidget *accountsTable;
 };
 
 #endif // MAINWINDOW_H

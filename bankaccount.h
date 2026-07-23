@@ -2,25 +2,28 @@
 #define BANKACCOUNT_H
 
 #include <QString>
-#include <QtSql/QSqlDatabase>
-#include <QtSql/QSqlQuery>
-#include <QtSql/QSqlError>
 
 class BankAccount {
 private:
-    QSqlDatabase db;
+    QString depositorName;
+    int accountNumber;
+    QString accountType;
+    double balance;
 
 public:
     BankAccount();
-    ~BankAccount();
+    BankAccount(QString name, int accNum, QString type, double initialBalance);
 
-    bool initDatabase();
-    bool createAccount(const QString &name, int accNum, const QString &type, double initialBalance);
-    bool searchAccount(int accNum, QString &outName, QString &outType, double &outBalance);
-    bool deposit(int accNum, double amount);
-    bool withdraw(int accNum, double amount);
-    double getBalance(int accNum);
-    QString getAccountDetails(int accNum);
+    void createAccount(QString name, int accNum, QString type, double initialBalance);
+    bool deposit(double amount);
+    bool withdraw(double amount);
+
+    QString getDepositorName() const;
+    int getAccountNumber() const;
+    QString getAccountType() const;
+    double getBalance() const;
+    QString getBalanceString() const;
+    QString getAccountDetails() const;
 };
 
 #endif // BANKACCOUNT_H

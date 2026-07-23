@@ -28,7 +28,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
     qt_add_executable(donc
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
-        .gitignore
+
     )
 else()
     if(ANDROID)
